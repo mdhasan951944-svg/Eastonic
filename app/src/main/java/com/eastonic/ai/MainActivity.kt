@@ -11,6 +11,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -166,16 +168,7 @@ fun EastonicApp() {
         Box(Modifier.size(220.dp).clip(RoundedCornerShape(28.dp)).background(Brush.verticalGradient(listOf(Purple.copy(alpha = glow), Blue.copy(alpha = glow), Cyan.copy(alpha = glow * .6f))))
             .padding(3.dp).clip(RoundedCornerShape(26.dp)).background(Navy), contentAlignment = Alignment.Center) {
             if (uri.isNotBlank()) AsyncImage(Uri.parse(uri), "Character", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            else Canvas(Modifier.fillMaxSize()) {   // simple stylized placeholder; replace via Settings > Character image
-                val c = Offset(size.width / 2, size.height * .45f)
-                drawCircle(Color(0xFF0A0F2C), size.width * .42f, Offset(c.x, c.y + 20f))          // long dark hair
-                drawCircle(Color(0xFFF1D9C8), size.width * .26f, c)                                // face
-                drawCircle(Color(0xFF0A0F2C), size.width * .26f, Offset(c.x, c.y - size.width * .12f), alpha = 1f)
-                drawCircle(Color(0xFFF1D9C8), size.width * .22f, Offset(c.x, c.y + 6f))
-                drawCircle(Cyan, 7f, Offset(c.x - 28f, c.y + 4f)); drawCircle(Cyan, 7f, Offset(c.x + 28f, c.y + 4f)) // glowing eyes
-                drawArc(Color(0xFFB5475E), 20f, 140f, false, Offset(c.x - 22f, c.y + 22f), androidx.compose.ui.geometry.Size(44f, 24f), style = androidx.compose.ui.graphics.drawscope.Stroke(4f))
-                drawRect(Brush.verticalGradient(listOf(Purple, Blue)), Offset(c.x - size.width * .3f, c.y + size.width * .27f), androidx.compose.ui.geometry.Size(size.width * .6f, size.height))
-            }
+            else Image(painterResource(R.drawable.character), "Character", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         }
     }
 }
@@ -185,7 +178,7 @@ fun SettingsScreen(s: SettingsManager, g: GeminiManager, v: VoiceManager, ctx: a
                    clear: () -> Unit, reqNotif: () -> Unit, reqCam: () -> Unit, reqMic: () -> Unit, back: () -> Unit) {
     val scope = rememberCoroutineScope()
     var key by remember { mutableStateOf(s.geminiKey) }; var el by remember { mutableStateOf(s.elevenKey) }
-    var vid by remember { mutableStateOf(s.elevenVoice) }; var emodel by remember { mutableStateOf(s.elevenModel) }; var model by remember { mutableStateOf(s.model) }
+    var vid by remember { mutableStateOf(s.elevenVoice) }; var emodel by remember { mutableStateOf(s.elevenModel) }; var gv by remember { mutableStateOf(s.geminiVoice) }; var gOn by remember { mutableStateOf(s.useGeminiVoice) }; var model by remember { mutableStateOf(s.model) }
     var speed by remember { mutableStateOf(s.speed) }; var lang by remember { mutableStateOf(s.lang) }
     var result by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().systemBarsPadding().padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -211,6 +204,14 @@ fun SettingsScreen(s: SettingsManager, g: GeminiManager, v: VoiceManager, ctx: a
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("auto" to "Auto", "bn" to "বাংলা", "en" to "English").forEach { (k, l) ->
                 FilterChip(lang == k, { lang = k; s.lang = k }, { Text(l) }) }
+        }
+        Text("Gemini female voice (uses your Gemini key; best Bengali quality)", color = Cyan, fontSize = 13.sp)
+        Button({ gOn = !gOn; s.useGeminiVoice = gOn }) { Text(if (gOn) "Gemini voice: ON" else "Gemini voice: OFF") }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("Kore", "Leda", "Aoede").forEach { n -> FilterChip(gv == n, { gv = n; s.geminiVoice = n }, { Text(n) }) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("Zephyr", "Despina", "Sulafat").forEach { n -> FilterChip(gv == n, { gv = n; s.geminiVoice = n }, { Text(n) }) }
         }
         Button({ val e = v.speak("আমি ইস্টোনিক এআই। আপনি কেমন আছেন?"); result = e ?: "Playing preview" }) { Text("Voice preview (Bengali)") }
         var voices by remember { mutableStateOf(v.voiceList()) }

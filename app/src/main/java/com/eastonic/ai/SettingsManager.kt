@@ -37,4 +37,13 @@ class SettingsManager(ctx: Context) {
     var elevenModel: String
         get() = prefs.getString("elevenModel", "eleven_v3") ?: "eleven_v3"
         set(v) = prefs.edit().putString("elevenModel", v.trim()).apply()
+    var geminiVoice: String
+        get() = prefs.getString("gVoice", "Kore") ?: "Kore"
+        set(v) = prefs.edit().putString("gVoice", v).apply()
+    var geminiTtsModel: String
+        get() = prefs.getString("gTtsModel", "gemini-3.1-flash-tts-preview") ?: "gemini-3.1-flash-tts-preview"
+        set(v) = prefs.edit().putString("gTtsModel", v.trim()).apply()
+    var useGeminiVoice: Boolean
+        get() = prefs.getBoolean("useGVoice", true)
+        set(v) = prefs.edit().putBoolean("useGVoice", v).apply()
 }

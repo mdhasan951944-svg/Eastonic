@@ -15,6 +15,11 @@ import android.os.Looper
 import java.net.HttpURLConnection
 import java.net.URL
 import org.json.JSONObject
+import org.json.JSONArray
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
+import android.util.Base64
 
 /** Android SpeechRecognizer + TextToSpeech. Bengali voice quality depends on the TTS engine installed on the phone. */
 class VoiceManager(private val ctx: Context, private val settings: SettingsManager) {
@@ -60,7 +65,55 @@ class VoiceManager(private val ctx: Context, private val settings: SettingsManag
     /** Uses ElevenLabs when key + voice ID are set, otherwise the phone voice. */
     fun speak(text: String): String? {
         if (settings.elevenKey.isNotBlank() && settings.elevenVoice.isNotBlank()) { speakEleven(text); return null }
+        if (settings.geminiKey.isNotBlank() && settings.useGeminiVoice) { speakGemini(text); return null }
         return speakPhone(text)
+    }
+    private var track: AudioTrack? = null
+    private fun speakGemini(text: String) {
+        Thread {
+            try {
+                val body = JSONObject()
+                    .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", "Say warmly and gently: $text")))))
+                    .put("generationConfig", JSONObject().put("responseModalities", JSONArray().put("AUDIO"))
+                        .put("speechConfig", JSONObject().put("voiceConfig", JSONObject().put("prebuiltVoiceConfig",
+                            JSONObject().put("voiceName", settings.geminiVoice)))))
+                val c = URL("https://generativelanguage.googleapis.com/v1beta/models/${settings.geminiTtsModel}:generateContent")
+                    .openConnection() as HttpURLConnection
+                c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 15000; c.readTimeout = 60000
+                c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("x-goog-api-key", settings.geminiKey)
+                c.outputStream.use { it.write(body.toString().toByteArray()) }
+                val code = c.responseCode
+                val resp = (if (code in 200..299) c.inputStream else c.errorStream).bufferedReader().readText()
+                if (code !in 200..299) {
+                    val m = try { JSONObject(resp).getJSONObject("error").getString("message") } catch (e: Exception) { resp.take(150) }
+                    throw Exception("Gemini voice HTTP $code: $m")
+                }
+                val b64 = JSONObject(resp).getJSONArray("candidates").getJSONObject(0).getJSONObject("content")
+                    .getJSONArray("parts").getJSONObject(0).getJSONObject("inlineData").getString("data")
+                val pcm = Base64.decode(b64, Base64.DEFAULT)
+                main.post {
+                    try {
+                        track?.release()
+                        val tr = AudioTrack.Builder()
+                            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                            .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                                .setSampleRate(24000).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                            .setBufferSizeInBytes(pcm.size).setTransferMode(AudioTrack.MODE_STATIC).build()
+                        tr.write(pcm, 0, pcm.size)
+                        tr.setNotificationMarkerPosition(pcm.size / 2)
+                        tr.setPlaybackPositionUpdateListener(object : AudioTrack.OnPlaybackPositionUpdateListener {
+                            override fun onMarkerReached(t: AudioTrack?) { onSpeakDone?.invoke() }
+                            override fun onPeriodicNotification(t: AudioTrack?) {}
+                        })
+                        track = tr
+                        tr.play()
+                    } catch (e: Exception) { onNotice?.invoke("Audio play error: ${e.message}"); onSpeakDone?.invoke() }
+                }
+            } catch (e: Exception) {
+                main.post { onNotice?.invoke("${e.message} - using phone voice"); speakPhone(text)?.let { onNotice?.invoke(it) } }
+            }
+        }.start()
     }
     private fun speakEleven(text: String) {
         Thread {
@@ -93,7 +146,7 @@ class VoiceManager(private val ctx: Context, private val settings: SettingsManag
             }
         }.start()
     }
-    fun stopSpeaking() { tts?.stop(); try { player?.stop() } catch (e: Exception) {} }
+    fun stopSpeaking() { tts?.stop(); try { player?.stop() } catch (e: Exception) {}; try { track?.stop() } catch (e: Exception) {} }
 
     fun listen(onResult: (String) -> Unit, onFail: (String) -> Unit, onState: (String) -> Unit) {
         if (!SpeechRecognizer.isRecognitionAvailable(ctx)) { onFail("Speech recognition is not available on this device."); return }
@@ -124,5 +177,5 @@ class VoiceManager(private val ctx: Context, private val settings: SettingsManag
         }
     }
     fun stopListening() { recognizer?.stopListening() }
-    fun release() { recognizer?.destroy(); tts?.shutdown(); player?.release() }
+    fun release() { recognizer?.destroy(); tts?.shutdown(); player?.release(); track?.release() }
 }

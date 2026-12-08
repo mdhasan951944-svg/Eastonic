@@ -8,7 +8,7 @@
         <intent><action android:name="android.intent.action.MAIN"/></intent>
         <intent><action android:name="android.speech.RecognitionService"/></intent>
     </queries>
-    <application android:label="Eastonic AI" android:theme="@style/Theme.Eastonic"
+    <application android:icon="@mipmap/ic_launcher" android:label="Eastonic AI" android:theme="@style/Theme.Eastonic"
         android:allowBackup="false" android:supportsRtl="true">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
