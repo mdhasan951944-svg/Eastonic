@@ -67,7 +67,7 @@ class VoiceManager(private val ctx: Context, private val settings: SettingsManag
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
                 if (settings.lang == "auto" && Build.VERSION.SDK_INT >= 33)
-                    putExtra(RecognizerIntent.EXTRA_ADDITIONAL_LANGUAGES, arrayOf("en-US"))
+                    putExtra("android.speech.extra.ADDITIONAL_LANGUAGES", arrayOf("en-US"))
             }
             r.startListening(i)
         }
