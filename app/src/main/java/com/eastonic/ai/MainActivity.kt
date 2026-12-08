@@ -85,7 +85,7 @@ fun EastonicApp() {
     }
     DisposableEffect(Unit) {
         voice.init { status = it }
-        voice.onSpeakDone = { status = "Ready"; if (continuous) startListen() }
+        voice.onSpeakDone = { android.os.Handler(android.os.Looper.getMainLooper()).post { status = "Ready"; if (continuous) startListen() }; Unit }
         onDispose { voice.release() }
     }
     val micPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
@@ -136,7 +136,7 @@ fun EastonicApp() {
                 Chip("Apps") { confirm = null; process("open chrome") }
                 MicButton(listening) { micTap() }
                 Chip(if (continuous) "Chat: ON" else "Chat: OFF") { continuous = !continuous; if (continuous && !listening) micTap() }
-                Chip("Call") { confirm = "Open the phone dialer?" to { launcher.dial("") } }
+                Chip("Call") { confirm = Pair("Open the phone dialer?", { launcher.dial(""); Unit }) }
             }
         }
         confirm?.let { (q, act) ->

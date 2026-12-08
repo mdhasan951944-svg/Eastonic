@@ -44,8 +44,8 @@ class VoiceManager(private val ctx: Context, private val settings: SettingsManag
     }
     fun stopSpeaking() { tts?.stop() }
 
-    fun listen(onResult: (String) -> Unit, onError: (String) -> Unit, onState: (String) -> Unit) {
-        if (!SpeechRecognizer.isRecognitionAvailable(ctx)) { onError("Speech recognition is not available on this device."); return }
+    fun listen(onResult: (String) -> Unit, onFail: (String) -> Unit, onState: (String) -> Unit) {
+        if (!SpeechRecognizer.isRecognitionAvailable(ctx)) { onFail("Speech recognition is not available on this device."); return }
         recognizer?.destroy()
         recognizer = SpeechRecognizer.createSpeechRecognizer(ctx).also { r ->
             r.setRecognitionListener(object : RecognitionListener {
@@ -54,10 +54,10 @@ class VoiceManager(private val ctx: Context, private val settings: SettingsManag
                 override fun onRmsChanged(v: Float) {}
                 override fun onBufferReceived(b: ByteArray?) {}
                 override fun onEndOfSpeech() = onState("Processing…")
-                override fun onError(e: Int) = onError("Speech error code $e")
+                override fun onError(e: Int) { onFail("Speech error code $e") }
                 override fun onResults(b: Bundle?) {
                     val t = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                    if (t.isNullOrBlank()) onError("Didn't catch that") else onResult(t)
+                    if (t.isNullOrBlank()) onFail("Didn't catch that") else onResult(t)
                 }
                 override fun onPartialResults(b: Bundle?) {}
                 override fun onEvent(t: Int, b: Bundle?) {}
