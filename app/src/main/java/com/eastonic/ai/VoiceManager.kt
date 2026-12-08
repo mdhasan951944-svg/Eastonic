@@ -9,6 +9,12 @@ import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
+import android.media.MediaPlayer
+import android.os.Handler
+import android.os.Looper
+import java.net.HttpURLConnection
+import java.net.URL
+import org.json.JSONObject
 
 /** Android SpeechRecognizer + TextToSpeech. Bengali voice quality depends on the TTS engine installed on the phone. */
 class VoiceManager(private val ctx: Context, private val settings: SettingsManager) {
@@ -16,6 +22,12 @@ class VoiceManager(private val ctx: Context, private val settings: SettingsManag
     private var ttsReady = false
     private var recognizer: SpeechRecognizer? = null
     var onSpeakDone: (() -> Unit)? = null
+    var onNotice: ((String) -> Unit)? = null
+    private var player: MediaPlayer? = null
+    private val main = Handler(Looper.getMainLooper())
+    fun voiceList(): List<String> = try {
+        tts?.voices?.filter { it.locale.language == "bn" || it.locale.language == "en" }?.map { it.name }?.sorted() ?: emptyList()
+    } catch (e: Exception) { emptyList() }
 
     fun init(onStatus: (String) -> Unit) {
         tts = TextToSpeech(ctx) { s ->
@@ -31,18 +43,57 @@ class VoiceManager(private val ctx: Context, private val settings: SettingsManag
     private fun isBengali(t: String) = t.any { it in '\u0980'..'\u09FF' }
 
     /** Returns an error message, or null if speech started. */
-    fun speak(text: String): String? {
+    fun speakPhone(text: String): String? {
         val t = tts ?: return "TTS not ready"
         if (!ttsReady) return "TTS not ready"
         val loc = if (isBengali(text)) Locale("bn", "BD") else Locale.US
         val r = t.setLanguage(loc)
+        settings.ttsVoice.takeIf { it.isNotBlank() }?.let { n ->
+            t.voices?.firstOrNull { it.name == n && it.locale.language == loc.language }?.let { t.voice = it }
+        }
         t.setSpeechRate(settings.speed)
         if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED)
             return "Voice for ${loc.displayLanguage} is not installed. Install Google Speech Services Bengali voice in phone settings."
         t.speak(text, TextToSpeech.QUEUE_FLUSH, null, "u")
         return null
     }
-    fun stopSpeaking() { tts?.stop() }
+    /** Uses ElevenLabs when key + voice ID are set, otherwise the phone voice. */
+    fun speak(text: String): String? {
+        if (settings.elevenKey.isNotBlank() && settings.elevenVoice.isNotBlank()) { speakEleven(text); return null }
+        return speakPhone(text)
+    }
+    private fun speakEleven(text: String) {
+        Thread {
+            try {
+                val c = URL("https://api.elevenlabs.io/v1/text-to-speech/${settings.elevenVoice}?output_format=mp3_44100_128")
+                    .openConnection() as HttpURLConnection
+                c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 15000; c.readTimeout = 60000
+                c.setRequestProperty("xi-api-key", settings.elevenKey); c.setRequestProperty("Content-Type", "application/json")
+                val body = JSONObject().put("text", text).put("model_id", settings.elevenModel)
+                c.outputStream.use { it.write(body.toString().toByteArray()) }
+                if (c.responseCode !in 200..299) {
+                    val e = c.errorStream?.bufferedReader()?.readText()?.take(200) ?: ""
+                    throw Exception("ElevenLabs HTTP ${c.responseCode}: $e")
+                }
+                val f = java.io.File(ctx.cacheDir, "tts.mp3")
+                c.inputStream.use { i -> f.outputStream().use { o -> i.copyTo(o) } }
+                main.post {
+                    try {
+                        player?.release()
+                        player = MediaPlayer().apply {
+                            setDataSource(f.path)
+                            setOnCompletionListener { onSpeakDone?.invoke() }
+                            setOnErrorListener { _, _, _ -> onSpeakDone?.invoke(); true }
+                            prepare(); start()
+                        }
+                    } catch (e: Exception) { onNotice?.invoke("Audio play error: ${e.message}"); onSpeakDone?.invoke() }
+                }
+            } catch (e: Exception) {
+                main.post { onNotice?.invoke("${e.message} - using phone voice"); speakPhone(text)?.let { onNotice?.invoke(it) } }
+            }
+        }.start()
+    }
+    fun stopSpeaking() { tts?.stop(); try { player?.stop() } catch (e: Exception) {} }
 
     fun listen(onResult: (String) -> Unit, onFail: (String) -> Unit, onState: (String) -> Unit) {
         if (!SpeechRecognizer.isRecognitionAvailable(ctx)) { onFail("Speech recognition is not available on this device."); return }
@@ -73,5 +124,5 @@ class VoiceManager(private val ctx: Context, private val settings: SettingsManag
         }
     }
     fun stopListening() { recognizer?.stopListening() }
-    fun release() { recognizer?.destroy(); tts?.shutdown() }
+    fun release() { recognizer?.destroy(); tts?.shutdown(); player?.release() }
 }

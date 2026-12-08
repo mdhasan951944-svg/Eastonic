@@ -29,6 +29,12 @@ class SettingsManager(ctx: Context) {
         get() = prefs.getString("char", "") ?: ""
         set(v) = prefs.edit().putString("char", v).apply()
     var model: String
-        get() = prefs.getString("model", "gemini-2.5-flash") ?: "gemini-2.5-flash"
+        get() = prefs.getString("model", "gemini-3.5-flash-lite") ?: "gemini-3.5-flash-lite"
         set(v) = prefs.edit().putString("model", v.trim()).apply()
+    var ttsVoice: String
+        get() = prefs.getString("ttsVoice", "") ?: ""
+        set(v) = prefs.edit().putString("ttsVoice", v).apply()
+    var elevenModel: String
+        get() = prefs.getString("elevenModel", "eleven_v3") ?: "eleven_v3"
+        set(v) = prefs.edit().putString("elevenModel", v.trim()).apply()
 }

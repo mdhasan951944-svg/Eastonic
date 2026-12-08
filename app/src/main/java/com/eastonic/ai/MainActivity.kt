@@ -85,6 +85,7 @@ fun EastonicApp() {
     }
     DisposableEffect(Unit) {
         voice.init { status = it }
+        voice.onNotice = { status = it }
         voice.onSpeakDone = { android.os.Handler(android.os.Looper.getMainLooper()).post { status = "Ready"; if (continuous) startListen() }; Unit }
         onDispose { voice.release() }
     }
@@ -184,7 +185,7 @@ fun SettingsScreen(s: SettingsManager, g: GeminiManager, v: VoiceManager, ctx: a
                    clear: () -> Unit, reqNotif: () -> Unit, reqCam: () -> Unit, reqMic: () -> Unit, back: () -> Unit) {
     val scope = rememberCoroutineScope()
     var key by remember { mutableStateOf(s.geminiKey) }; var el by remember { mutableStateOf(s.elevenKey) }
-    var vid by remember { mutableStateOf(s.elevenVoice) }; var model by remember { mutableStateOf(s.model) }
+    var vid by remember { mutableStateOf(s.elevenVoice) }; var emodel by remember { mutableStateOf(s.elevenModel) }; var model by remember { mutableStateOf(s.model) }
     var speed by remember { mutableStateOf(s.speed) }; var lang by remember { mutableStateOf(s.lang) }
     var result by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().systemBarsPadding().padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -199,10 +200,11 @@ fun SettingsScreen(s: SettingsManager, g: GeminiManager, v: VoiceManager, ctx: a
         }
         Text(result, color = Color.White)
         Divider()
-        OutlinedTextField(el, { el = it }, Modifier.fillMaxWidth(), label = { Text("ElevenLabs API key (stored only; not yet used for speech)") }, singleLine = true,
+        OutlinedTextField(el, { el = it }, Modifier.fillMaxWidth(), label = { Text("ElevenLabs API key") }, singleLine = true,
             visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
         OutlinedTextField(vid, { vid = it }, Modifier.fillMaxWidth(), label = { Text("ElevenLabs Voice ID") }, singleLine = true)
-        Button({ s.elevenKey = el; s.elevenVoice = vid; result = "ElevenLabs values saved" }) { Text("Save ElevenLabs") }
+        OutlinedTextField(emodel, { emodel = it }, Modifier.fillMaxWidth(), label = { Text("ElevenLabs model (e.g. eleven_v3)") }, singleLine = true)
+        Button({ s.elevenKey = el; s.elevenVoice = vid; s.elevenModel = emodel; result = "ElevenLabs saved. Press Voice preview to test." }) { Text("Save ElevenLabs") }
         Divider()
         Text("Voice speed: ${"%.1f".format(speed)}", color = Color.White)
         Slider(speed, { speed = it; s.speed = it }, valueRange = 0.5f..1.5f)
@@ -211,6 +213,15 @@ fun SettingsScreen(s: SettingsManager, g: GeminiManager, v: VoiceManager, ctx: a
                 FilterChip(lang == k, { lang = k; s.lang = k }, { Text(l) }) }
         }
         Button({ val e = v.speak("আমি ইস্টোনিক এআই। আপনি কেমন আছেন?"); result = e ?: "Playing preview" }) { Text("Voice preview (Bengali)") }
+        var voices by remember { mutableStateOf(v.voiceList()) }
+        Text("Phone voices (used when ElevenLabs is not set). Tap one to choose and hear it:", color = Color.White, fontSize = 12.sp)
+        Button({ voices = v.voiceList() }) { Text("Refresh voice list (${voices.size})") }
+        voices.forEach { n ->
+            OutlinedButton({
+                s.ttsVoice = n
+                result = v.speakPhone(if (n.startsWith("bn")) "আমি ইস্টোনিক এআই। আপনি কেমন আছেন?" else "Hello, I am Eastonic AI.") ?: "Selected: $n"
+            }, Modifier.fillMaxWidth()) { Text(n, fontSize = 12.sp) }
+        }
         Button(pickImg) { Text("Choose character image from gallery") }
         Divider()
         Text("Permissions & background", color = Cyan)
